@@ -114,7 +114,7 @@ pub enum IntegerKind {
 pub enum Token {
     Integer(i128, String, IntegerKind),
     Float(f64, String),
-    Character(char, String),
+    Character(String),
     String(String),
     Identifier(Name),
     Constructor(Name, String),
@@ -139,7 +139,7 @@ impl std::fmt::Debug for Token {
         match self {
             Token::Integer(_, s, _) => write!(f, "{}", s),
             Token::Float(float, _) => write!(f, "{}", float),
-            Token::Character(c, _) => write!(f, "{}", c),
+            Token::Character(c) => write!(f, "{}", c),
             Token::String(s) => write!(f, "{:?}", s),
             Token::Identifier(i) => write!(f, "identifier \"{:?}\"", i),
             Token::Constructor(i, _) => write!(f, "constructor \"{:?}\"", i),

@@ -53,8 +53,82 @@ impl<'input> Lexer<'input> {
                 }
                 self.keyword_operator(start)
             }
-            '$' | '%' | '&' | '*' | '+' | '~' | '!' | '\\' | '^' | '#' | '=' | '.' | ':' | '<' | '>' | '|' | '/' => {
+            '$' | '%' | '&' | '*' | '+' | '~' | '!' | '\\' | '^' | '#' | '=' | '.' | ':' | '|' | '<' | '>' => {
                 self.keyword_operator(start)
+            }
+            '/' => {
+                if let Some((_, '/')) = self.peek() {
+                    self.next();
+                    let (end, comment) = self.line_comment(start);
+                    return Lexeme::new(
+                        Token::Comment(comment),
+                        Span::new(start, end, true)
+                    );
+                }
+                if let Some((_, '*')) = self.peek() {
+                    self.next();
+                    let (end, comment) = match self.block_comment(start) {
+                        Ok(pair) => pair,
+                        Err((end, msg)) => {
+                            return Lexeme::new(
+                                Token::Error(msg),
+                                Span::new(start, end, false)
+                            );
+                        }
+                    };
+                    return Lexeme::new(
+                        Token::Comment(comment),
+                        Span::new(start, end, true)
+                    )
+                }
+                self.keyword_operator(start)
+            }
+            ',' | ';' | '(' | ')' | '[' | ']' |'{' | '}' | '?' => {
+                Lexeme::new(
+                    Token::Special(String::from(c)),
+                    Span::new(start, start + 1, false)
+                )
+            }
+            'a'..='z' | '_' => {
+                self.reserved_keyword(start)
+            }
+            'A'..='Z' => {
+                let (end, constructor) = self.identifier(start);
+
+                Lexeme::new(
+                    Token::Constructor(Name::new_stem(constructor), String::new()),
+                    Span::new(start, end, false)
+                )
+            }
+            '"' => {
+                let (end, string) = match self.string(start) {
+                    Ok(pair) => pair,
+                    Err((end, msg)) => {
+                        return Lexeme::new(
+                            Token::Error(msg),
+                            Span::new(start, end, false)
+                        );
+                    }
+                };
+                Lexeme::new(
+                    Token::String(string),
+                    Span::new(start, end, false)
+                )
+            }
+            '\'' => {
+                let (end, character) = match self.character(start) {
+                    Ok(pair) => pair,
+                    Err((end, msg)) => {
+                        return Lexeme::new(
+                            Token::Error(msg),
+                            Span::new(start, end, false)
+                        );
+                    }
+                };
+                Lexeme::new(
+                    Token::Character(character),
+                    Span::new(start, end, false)
+                )
             }
         }
     }
@@ -189,11 +263,317 @@ impl<'input> Lexer<'input> {
                     Span::new(start, end, false)
                 )
             }
+            "." => {
+                Lexeme::new(
+                    Token::Keyword(symbols, String::new()),
+                    Span::new(start, end, false)
+                )
+            }
             _ => Lexeme::new(
                 Token::Operator(Name::new_stem(symbols)),
                 Span::new(start, end, false)
             )
         }
+    }
+
+    fn reserved_keyword(&mut self, start: usize) -> Lexeme {
+        let (end, ident) = self.identifier(start);
+        match ident.as_str() {
+            "infix" => Lexeme::new(
+                Token::Keyword(ident, String::new()),
+                Span::new(start, end, false)
+            ),
+            "infixr" => Lexeme::new(
+                Token::Keyword(ident, String::new()),
+                Span::new(start, end, false)
+            ),
+            "infixl" => Lexeme::new(
+                Token::Keyword(ident, String::new()),
+                Span::new(start, end, false)
+            ),
+            "module" => Lexeme::new(
+                Token::Keyword(ident, String::new()),
+                Span::new(start, end, false)
+            ),
+            "import" => Lexeme::new(
+                Token::Keyword(ident, String::new()),
+                Span::new(start, end, false)
+            ),
+            "as" => Lexeme::new(
+                Token::Keyword(ident, String::new()),
+                Span::new(start, end, false)
+            ),
+            "pub" => Lexeme::new(
+                Token::Keyword(ident, String::new()),
+                Span::new(start, end, false)
+            ),
+            "abstract" => Lexeme::new(
+                Token::Keyword(ident, String::new()),
+                Span::new(start, end, false)
+            ),
+            "type" => Lexeme::new(
+                Token::Keyword(ident, String::new()),
+                Span::new(start, end, false)
+            ),
+            "struct" => Lexeme::new(
+                Token::Keyword(ident, String::new()),
+                Span::new(start, end, false)
+            ),
+            "alias" => Lexeme::new(
+                Token::Keyword(ident, String::new()),
+                Span::new(start, end, false)
+            ),
+            "effect" => Lexeme::new(
+                Token::Keyword(ident, String::new()),
+                Span::new(start, end, false)
+            ),
+            "con" => Lexeme::new(
+                Token::Keyword(ident, String::new()),
+                Span::new(start, end, false)
+            ),
+            "forall" => Lexeme::new(
+                Token::Keyword(ident, String::new()),
+                Span::new(start, end, false)
+            ),
+            "exists" => Lexeme::new(
+                Token::Keyword(ident, String::new()),
+                Span::new(start, end, false)
+            ),
+            "some" => Lexeme::new(
+                Token::Keyword(ident, String::new()),
+                Span::new(start, end, false)
+            ),
+            "fun" => Lexeme::new(
+                Token::Keyword(ident, String::new()),
+                Span::new(start, end, false)
+            ),
+            "fn" => Lexeme::new(
+                Token::Keyword(ident, String::new()),
+                Span::new(start, end, false)
+            ),
+            "val" => Lexeme::new(
+                Token::Keyword(ident, String::new()),
+                Span::new(start, end, false)
+            ),
+            "var" => Lexeme::new(
+                Token::Keyword(ident, String::new()),
+                Span::new(start, end, false)
+            ),
+            "extern" => Lexeme::new(
+                Token::Keyword(ident, String::new()),
+                Span::new(start, end, false)
+            ),
+            "if" => Lexeme::new(
+                Token::Keyword(ident, String::new()),
+                Span::new(start, end, false)
+            ),
+            "then" => Lexeme::new(
+                Token::Keyword(ident, String::new()),
+                Span::new(start, end, false)
+            ),
+            "else" => Lexeme::new(
+                Token::Keyword(ident, String::new()),
+                Span::new(start, end, false)
+            ),
+            "elif" => Lexeme::new(
+                Token::Keyword(ident, String::new()),
+                Span::new(start, end, false)
+            ),
+            "match" => Lexeme::new(
+                Token::Keyword(ident, String::new()),
+                Span::new(start, end, false)
+            ),
+            "return" => Lexeme::new(
+                Token::Keyword(ident, String::new()),
+                Span::new(start, end, false)
+            ),
+            "with" => Lexeme::new(
+                Token::Keyword(ident, String::new()),
+                Span::new(start, end, false)
+            ),
+            "in" => Lexeme::new(
+                Token::Keyword(ident, String::new()),
+                Span::new(start, end, false)
+            ),
+            "handle" => Lexeme::new(
+                Token::Keyword(ident, String::new()),
+                Span::new(start, end, false)
+            ),
+            "handler" => Lexeme::new(
+                Token::Keyword(ident, String::new()),
+                Span::new(start, end, false)
+            ),
+            "mask" => Lexeme::new(
+                Token::Keyword(ident, String::new()),
+                Span::new(start, end, false)
+            ),
+            "ctl" => Lexeme::new(
+                Token::Keyword(ident, String::new()),
+                Span::new(start, end, false)
+            ),
+            "final" => Lexeme::new(
+                Token::Keyword(ident, String::new()),
+                Span::new(start, end, false)
+            ),
+            "raw" => Lexeme::new(
+                Token::Keyword(ident, String::new()),
+                Span::new(start, end, false)
+            ),
+            "override" => Lexeme::new(
+                Token::Keyword(ident, String::new()),
+                Span::new(start, end, false)
+            ),
+            "named" => Lexeme::new(
+                Token::Keyword(ident, String::new()),
+                Span::new(start, end, false)
+            ),
+            "ctx" => Lexeme::new(
+                Token::Keyword(ident, String::new()),
+                Span::new(start, end, false)
+            ),
+            "interface" => Lexeme::new(
+                Token::Keyword(ident, String::new()),
+                Span::new(start, end, false)
+            ),
+            "break" => Lexeme::new(
+                Token::Keyword(ident, String::new()),
+                Span::new(start, end, false)
+            ),
+            "continue" => Lexeme::new(
+                Token::Keyword(ident, String::new()),
+                Span::new(start, end, false)
+            ),
+            "unsafe" => Lexeme::new(
+                Token::Keyword(ident, String::new()),
+                Span::new(start, end, false)
+            ),
+            "co" => Lexeme::new(
+                Token::Identifier(Name::new_stem(ident)),
+                Span::new(start, end, false)
+            ),
+            "div" => Lexeme::new(
+                Token::Identifier(Name::new_stem(ident)),
+                Span::new(start, end, false)
+            ),
+            "open" => Lexeme::new(
+                Token::Identifier(Name::new_stem(ident)),
+                Span::new(start, end, false)
+            ),
+            "extend" => Lexeme::new(
+                Token::Identifier(Name::new_stem(ident)),
+                Span::new(start, end, false)
+            ),
+            "behind" => Lexeme::new(
+                Token::Identifier(Name::new_stem(ident)),
+                Span::new(start, end, false)
+            ),
+            "linear" => Lexeme::new(
+                Token::Identifier(Name::new_stem(ident)),
+                Span::new(start, end, false)
+            ),
+            "value" => Lexeme::new(
+                Token::Identifier(Name::new_stem(ident)),
+                Span::new(start, end, false)
+            ),
+            "reference" => Lexeme::new(
+                Token::Identifier(Name::new_stem(ident)),
+                Span::new(start, end, false)
+            ),
+            "inline" => Lexeme::new(
+                Token::Identifier(Name::new_stem(ident)),
+                Span::new(start, end, false)
+            ),
+            "noinline" => Lexeme::new(
+                Token::Identifier(Name::new_stem(ident)),
+                Span::new(start, end, false)
+            ),
+            "initially" => Lexeme::new(
+                Token::Identifier(Name::new_stem(ident)),
+                Span::new(start, end, false)
+            ),
+            "finally" => Lexeme::new(
+                Token::Identifier(Name::new_stem(ident)),
+                Span::new(start, end, false)
+            ),
+            "js" => Lexeme::new(
+                Token::Identifier(Name::new_stem(ident)),
+                Span::new(start, end, false)
+            ),
+            "c" => Lexeme::new(
+                Token::Identifier(Name::new_stem(ident)),
+                Span::new(start, end, false)
+            ),
+            "cs" => Lexeme::new(
+                Token::Identifier(Name::new_stem(ident)),
+                Span::new(start, end, false)
+            ),
+            "file" => Lexeme::new(
+                Token::Identifier(Name::new_stem(ident)),
+                Span::new(start, end, false)
+            ),
+            "fip" => Lexeme::new(
+                Token::Identifier(Name::new_stem(ident)),
+                Span::new(start, end, false)
+            ),
+            "fbip" => Lexeme::new(
+                Token::Identifier(Name::new_stem(ident)),
+                Span::new(start, end, false)
+            ),
+            _ => Lexeme::new(
+                Token::Identifier(Name::new_stem(ident)),
+                Span::new(start, end, false)
+            )
+        }
+    }
+
+    fn line_comment(&mut self, start: usize) -> (usize, String) {
+        let mut end = 0;
+        while let Some((pos, c)) = self.peek() {
+            end = *pos;
+            if *c != '\r' || *c != '\n' {
+                self.next();
+                break;
+            }
+        }
+        let line_comment = self.input[start..end].to_string();
+        (end, line_comment)
+    }
+
+    fn block_comment(&mut self, start: usize) -> Result<(usize, String), (usize, String)> {
+        let mut end = 0;
+        let mut nesting = 0;
+        while let Some((pos, c)) = self.peek() {
+            end = *pos;
+            match c {
+                '*' => {
+                    self.next();
+                    if let Some((pos, '/')) = self.peek() {
+                        if nesting == 0 {
+                            return Err((*pos, String::from("unbalanced block comment")))
+                        }
+                        nesting += 1;
+                        self.next();
+                        if nesting == 0 {
+                            break;
+                        }
+                    }
+                }
+                '/' => {
+                    self.next();
+                    if let Some((pos, '*')) = self.peek() {
+                        nesting += 1;
+                        self.next();
+                    }
+                }
+                _ => {},
+            }
+        }
+        if nesting != 0 {
+            return Err((start, String::from("unterminated block comment")));
+        }
+
+        let block_comment = self.input[start..end].to_string();
+        Ok((end, block_comment))
     }
 
     fn digit(&mut self, start: usize) -> (usize, String) {
@@ -256,17 +636,26 @@ impl<'input> Lexer<'input> {
                 _ => break
             }
         }
+        while let Some((pos, '\'')) = self.peek() {
+            end = *pos;
+        }
+
         let identifier = self.input[start..end].to_string();
         (end, identifier)
     }
 
-    fn string(&mut self, start: usize) -> Result<(usize, String), String> {
+    fn string(&mut self, start: usize) -> Result<(usize, String), (usize, String)> {
         let mut end = start + 1;
+        let mut found_end = false;
         while let Some((pos, c)) = self.peek() {
             let c = *c;
             end = *pos;
             match c {
-                '"' => break,
+                '"' => {
+                    self.next();
+                    found_end = true;
+                    break
+                },
                 '\\' => {
                     self.next();
                     match self.peek() {
@@ -285,7 +674,7 @@ impl<'input> Lexer<'input> {
                         Some((_, '"')) => {
                             self.next();
                         }
-                        _ => return Err(String::from("Malformed string escape sequence"))
+                        _ => return Err((end, String::from("Malformed string escape sequence")))
                     }
                 }
                 _ => {
@@ -293,16 +682,24 @@ impl<'input> Lexer<'input> {
                 }
             }
         }
+        if !found_end {
+            return Err((end, String::from("Unterminated string")));
+        }
         let string = self.input[start..end].to_string();
         Ok((end, string))
     }
 
-    fn character(&mut self, start: usize) -> Result<(usize, String), String> {
+    fn character(&mut self, start: usize) -> Result<(usize, String), (usize, String)> {
         let mut end = start + 1;
+        let mut found_end = false;
         while let Some((pos, c)) = self.peek() {
             let c = *c;
             end = *pos;
             match c {
+                '\'' => {
+                    self.next();
+                    found_end = true;
+                }
                 '\\' => {
                     self.next();
                     match self.peek() {
@@ -321,13 +718,16 @@ impl<'input> Lexer<'input> {
                         Some((_, '\'')) => {
                             self.next();
                         }
-                        _ => return Err(String::from("Malformed character escape sequence"))
+                        _ => return Err((end, String::from("Malformed character escape sequence")))
                     }
                 }
                 _ => {
                     self.next();
                 },
             }
+        }
+        if !found_end {
+            return Err((end, String::from("Unterminated character")));
         }
         let character = self.input[start..end].to_string();
         Ok((end, character))
