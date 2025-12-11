@@ -4,9 +4,34 @@ use winnow::stream::AsChar;
 use kokako_ast::span::Span;
 use crate::lexer::lexeme::{IntegerKind, Lexeme, Name, Token};
 
-mod lexeme;
+pub mod lexeme;
 
-pub struct Lexer<'input> {
+pub struct SpannedLexerError {
+    pub message: String,
+    pub span: Span,
+}
+
+pub type SpannedLexerResult = Result<Vec<Lexeme>, SpannedLexerError>;
+
+pub fn lex(input: &str) -> SpannedLexerResult {
+    let mut tokens = Vec::new();
+    let mut lexer = Lexer::new(input);
+    loop {
+        match lexer.lex() {
+            Lexeme { token: Token::Error(msg), span, } => {
+                return if msg.is_empty() {
+                    Ok(tokens)
+                } else {
+                    Err(SpannedLexerError { message: msg, span })
+                }
+            }
+            x => tokens.push(x),
+        }
+    }
+}
+
+
+struct Lexer<'input> {
     input: &'input str,
     iter: Peekable<CharIndices<'input>>,
 }
