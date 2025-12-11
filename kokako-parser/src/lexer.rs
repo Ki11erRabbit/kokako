@@ -843,8 +843,13 @@ impl<'input> Lexer<'input> {
             end = *pos;
             if !c.is_whitespace() {
                 break;
+            } else if c == '\n' {
+                end += c.len_utf8();
+                self.next();
+                break;
             }
             end += c.len_utf8();
+            self.next();
         }
         let whitespace = self.input[start..end].to_string();
         (end, whitespace)
