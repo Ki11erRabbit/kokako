@@ -39,6 +39,9 @@ impl<'input> Lexer<'input> {
             '0' => {
                 self.number(start, c)
             }
+            '1'..='9' => {
+                self.number(start, c)
+            }
             '-' => {
                 let Some((_, c)) = self.peek() else {
                     return Lexeme::new(
@@ -115,6 +118,7 @@ impl<'input> Lexer<'input> {
                 )
             }
             '"' => {
+                let start = start + '"'.len_utf8();
                 let (end, string) = match self.string(start) {
                     Ok(pair) => pair,
                     Err((end, msg)) => {
@@ -130,6 +134,7 @@ impl<'input> Lexer<'input> {
                 )
             }
             '\'' => {
+                let start = start + '\''.len_utf8();
                 let (end, character) = match self.character(start) {
                     Ok(pair) => pair,
                     Err((end, msg)) => {
@@ -575,6 +580,7 @@ impl<'input> Lexer<'input> {
                 self.next();
                 break;
             }
+            end += c.len_utf8();
         }
         let line_comment = self.input[start..end].to_string();
         Ok((end, line_comment))
@@ -593,12 +599,14 @@ impl<'input> Lexer<'input> {
             }
             match c {
                 '*' => {
+                    end += c.len_utf8();
                     self.next();
                     if let Some((pos, '/')) = self.peek() {
                         if nesting == 0 {
                             return Err((*pos, String::from("unbalanced block comment")))
                         }
                         nesting += 1;
+                        end += '/'.len_utf8();
                         self.next();
                         if nesting == 0 {
                             break;
@@ -606,9 +614,11 @@ impl<'input> Lexer<'input> {
                     }
                 }
                 '/' => {
+                    end += c.len_utf8();
                     self.next();
-                    if let Some((pos, '*')) = self.peek() {
+                    if let Some((_, '*')) = self.peek() {
                         nesting += 1;
+                        end += '*'.len_utf8();
                         self.next();
                     }
                 }
@@ -630,6 +640,7 @@ impl<'input> Lexer<'input> {
             end = *pos;
             match c {
                 '0'..='9' => {
+                    end += c.len_utf8();
                     self.next();
                 }
                 _ => break
@@ -646,6 +657,7 @@ impl<'input> Lexer<'input> {
             end = *pos;
             match c {
                 '0'..='9' | 'a'..='f' | 'A'..='F' => {
+                    end += c.len_utf8();
                     self.next();
                 }
                 _ => break
@@ -662,6 +674,7 @@ impl<'input> Lexer<'input> {
             end = *pos;
             match c {
                 '0'..='1' => {
+                    end += c.len_utf8();
                     self.next();
                 }
                 _ => break
@@ -676,15 +689,17 @@ impl<'input> Lexer<'input> {
         while let Some((pos, c)) = self.peek() {
             let c = *c;
             end = *pos;
+            self.next();
             match c {
                 'a'..='z' | 'A'..='Z' | '-' | '_' | '0'..='9' | '\'' => {
-                    self.next();
+                    end += c.len_utf8();
                 }
                 _ => break
             }
         }
         while let Some((pos, '\'')) = self.peek() {
-            end = *pos;
+            end = *pos + '\''.len_utf8();
+            self.next();
         }
 
         let identifier = self.input[start..end].to_string();
@@ -710,21 +725,27 @@ impl<'input> Lexer<'input> {
                     break
                 },
                 '\\' => {
+                    end += c.len_utf8();
                     self.next();
                     match self.peek() {
                         Some((_, '\\')) => {
+                            end += '\\'.len_utf8();
                             self.next();
                         }
                         Some((_, 'n')) => {
+                            end += 'n'.len_utf8();
                             self.next();
                         }
                         Some((_, 'r')) => {
+                            end += 'r'.len_utf8();
                             self.next();
                         }
                         Some((_, 't')) => {
+                            end += 't'.len_utf8();
                             self.next();
                         }
                         Some((_, '"')) => {
+                            end += '"'.len_utf8();
                             self.next();
                         }
                         _ => return Err((end, String::from("Malformed string escape sequence")))
@@ -760,21 +781,27 @@ impl<'input> Lexer<'input> {
                     found_end = true;
                 }
                 '\\' => {
+                    end += c.len_utf8();
                     self.next();
                     match self.peek() {
                         Some((_, '\\')) => {
+                            end += '\\'.len_utf8();
                             self.next();
                         }
                         Some((_, 'n')) => {
+                            end += '\n'.len_utf8();
                             self.next();
                         }
                         Some((_, 'r')) => {
+                            end += '\r'.len_utf8();
                             self.next();
                         }
                         Some((_, 't')) => {
+                            end += '\t'.len_utf8();
                             self.next();
                         }
                         Some((_, '\'')) => {
+                            end += '\''.len_utf8();
                             self.next();
                         }
                         _ => return Err((end, String::from("Malformed character escape sequence")))
@@ -799,6 +826,7 @@ impl<'input> Lexer<'input> {
             end = *pos;
             match c {
                 '$' | '%' | '&' | '*' | '+' | '~' | '!' | '\\' | '^' | '#' | '=' | '.' | ':' | '-' | '<' | '>' | '|' | '/' => {
+                    end += c.len_utf8();
                     self.next();
                 }
                 _ => break,
@@ -816,8 +844,117 @@ impl<'input> Lexer<'input> {
             if !c.is_whitespace() {
                 break;
             }
+            end += c.len_utf8();
         }
         let whitespace = self.input[start..end].to_string();
         (end, whitespace)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use super::lexeme::{Token, IntegerKind};
+
+    #[test]
+    fn integer_decimal_is_integer_decimal_kind() {
+        let mut lexer = Lexer::new("123");
+        let lex = lexer.lex();
+        match lex.token {
+            Token::Integer(_, string, IntegerKind::Decimal) => {
+                assert_eq!(string, "123", "Missing input");
+            }
+            other => panic!("expected decimal integer, got {:?}", other),
+        }
+    }
+    #[test]
+    fn integer_decimal_is_only_integer() {
+        let mut lexer = Lexer::new("123 ");
+        let lex = lexer.lex();
+        match lex.token {
+            Token::Integer(_, string, IntegerKind::Decimal) => {
+                assert_eq!(string, "123", "Missing input");
+            }
+            other => panic!("expected decimal integer, got {:?}", other),
+        }
+    }
+
+    #[test]
+    fn float_is_float() {
+        let mut lexer = Lexer::new("3.14");
+        let lex = lexer.lex();
+        match lex.token {
+            Token::Float(_, string) => {
+                assert_eq!(string, "3.14", "Missing Input");
+            }
+            other => panic!("expected float token, got {:?}", other),
+        }
+    }
+
+    #[test]
+    fn keyword_module_is_keyword() {
+        let mut lexer = Lexer::new("module");
+        let lex = lexer.lex();
+        match lex.token {
+            Token::Keyword(ref id, _) if id == "module" => {}
+            other => panic!("expected keyword 'module', got {:?}", other),
+        }
+    }
+
+    #[test]
+    fn plus_is_operator() {
+        let mut lexer = Lexer::new("+");
+        let lex = lexer.lex();
+        match lex.token {
+            Token::Operator(_) => {}
+            other => panic!("expected operator, got {:?}", other),
+        }
+    }
+
+    #[test]
+    fn underscore_is_wildcard() {
+        let mut lexer = Lexer::new("_");
+        let lex = lexer.lex();
+        match lex.token {
+            Token::Wildcard(_) => {}
+            other => panic!("expected wildcard, got {:?}", other),
+        }
+    }
+
+    #[test]
+    fn paren_is_special() {
+        let mut lexer = Lexer::new("(");
+        let lex = lexer.lex();
+        match lex.token {
+            Token::Special(s) if s == "(" => {}
+            other => panic!("expected special '(', got {:?}", other),
+        }
+    }
+
+    #[test]
+    fn line_comment_produces_comment() {
+        let mut lexer = Lexer::new("// hello");
+        let lex = lexer.lex();
+        match lex.token {
+            Token::Comment(_) => {}
+            other => panic!("expected comment token, got {:?}", other),
+        }
+    }
+
+    #[test]
+    fn string_and_character_tokens() {
+        let mut lex1 = Lexer::new("\"hi\"");
+        let t1 = lex1.lex();
+        match t1.token {
+            Token::String(_) => {}
+            other => panic!("expected string token, got {:?}", other),
+        }
+
+        let mut lex2 = Lexer::new("'a'");
+        let t2 = lex2.lex();
+        match t2.token {
+            Token::Character(_) => {}
+            other => panic!("expected character token, got {:?}", other),
+        }
     }
 }
