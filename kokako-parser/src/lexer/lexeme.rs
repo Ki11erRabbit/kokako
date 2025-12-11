@@ -1,3 +1,4 @@
+use std::hash::{DefaultHasher, Hash, Hasher};
 use winnow::stream::AsChar;
 use kokako_ast::span::Span;
 
@@ -39,13 +40,52 @@ fn wrap_id(id: &str) -> String {
 pub struct Name {
     /// something like `std/core`
     pub module_name: String,
-    pub module_hash: usize,
+    pub module_hash: u64,
     /// something like `int`
     pub local_name_qualifier: String,
-    pub local_hash_qualifier: usize,
+    pub local_hash_qualifier: u64,
     /// something like `show`
     pub stem_name : String,
-    pub stem_hash: usize,
+    pub stem_hash: u64,
+}
+
+impl Name {
+    pub fn new_stem(stem_name: String) -> Self {
+        let mut hasher = DefaultHasher::new();
+        stem_name.hash(&mut hasher);
+        let stem_hash = hasher.finish();
+        let mut hasher = DefaultHasher::new();
+        String::new().hash(&mut hasher);
+        let empty_hash = hasher.finish();
+        Name {
+            module_name: String::new(),
+            module_hash: empty_hash,
+            local_name_qualifier: String::new(),
+            local_hash_qualifier: empty_hash,
+            stem_name,
+            stem_hash,
+        }
+    }
+
+    pub fn new(module_name: String, local_name_qualifier: String, stem_name: String) -> Self {
+        let mut hasher = DefaultHasher::new();
+        module_name.hash(&mut hasher);
+        let module_hash = hasher.finish();
+        let mut hasher = DefaultHasher::new();
+        local_name_qualifier.hash(&mut hasher);
+        let local_hash_qualifier = hasher.finish();
+        let mut hasher = DefaultHasher::new();
+        stem_name.hash(&mut hasher);
+        let stem_hash = hasher.finish();
+        Self {
+            module_name,
+            module_hash,
+            local_name_qualifier,
+            local_hash_qualifier,
+            stem_name,
+            stem_hash,
+        }
+    }
 }
 
 impl std::fmt::Debug for Name {
@@ -63,10 +103,18 @@ impl std::fmt::Debug for Name {
 pub type ModuleName = Name;
 
 #[derive(PartialEq)]
+pub enum IntegerKind {
+    Decimal,
+    Hexadecimal,
+    Binary,
+}
+
+
+#[derive(PartialEq)]
 pub enum Token {
-    Integer(String, String),
+    Integer(i128, String, IntegerKind),
     Float(f64, String),
-    Character(char),
+    Character(char, String),
     String(String),
     Identifier(Name),
     Constructor(Name, String),
@@ -89,9 +137,9 @@ pub enum Token {
 impl std::fmt::Debug for Token {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Token::Integer(i, _) => write!(f, "{}", i),
+            Token::Integer(_, s, _) => write!(f, "{}", s),
             Token::Float(float, _) => write!(f, "{}", float),
-            Token::Character(c) => write!(f, "{}", c),
+            Token::Character(c, _) => write!(f, "{}", c),
             Token::String(s) => write!(f, "{:?}", s),
             Token::Identifier(i) => write!(f, "identifier \"{:?}\"", i),
             Token::Constructor(i, _) => write!(f, "constructor \"{:?}\"", i),
@@ -123,4 +171,11 @@ impl std::fmt::Debug for Token {
 pub struct Lexeme {
     pub token: Token,
     pub span: Span,
+}
+
+
+impl Lexeme {
+    pub fn new(token: Token, span: Span) -> Self {
+        Lexeme { token, span }
+    }
 }
