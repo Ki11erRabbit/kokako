@@ -59,7 +59,13 @@ impl<'input> Lexer<'input> {
             '/' => {
                 if let Some((_, '/')) = self.peek() {
                     self.next();
-                    let (end, comment) = self.line_comment(start);
+                    let (end, comment) = match self.line_comment(start) {
+                        Ok(pair) => pair,
+                        Err((end, msg)) => return Lexeme::new(
+                            Token::Error(msg),
+                            Span::new(start, end, false)
+                        )
+                    };
                     return Lexeme::new(
                         Token::Comment(comment),
                         Span::new(start, end, true)
@@ -89,7 +95,7 @@ impl<'input> Lexer<'input> {
                     Span::new(start, start + 1, false)
                 )
             }
-            'a'..='z' | '_' => {
+            'a'..='z' => {
                 self.reserved_keyword(start)
             }
             'A'..='Z' => {
@@ -98,6 +104,14 @@ impl<'input> Lexer<'input> {
                 Lexeme::new(
                     Token::Constructor(Name::new_stem(constructor), String::new()),
                     Span::new(start, end, false)
+                )
+            }
+            '_' => {
+                let (end, ident) = self.identifier(start);
+
+                Lexeme::new(
+                    Token::Wildcard(Name::new_stem(ident)),
+                    Span::new(start, end, true)
                 )
             }
             '"' => {
@@ -130,6 +144,27 @@ impl<'input> Lexer<'input> {
                     Span::new(start, end, false)
                 )
             }
+            ' ' | '\r' | '\n' | '\t' => {
+                let (end, whitespace) = self.whitespace(start);
+                Lexeme::new(
+                    Token::Whitespace(whitespace),
+                    Span::new(start, end, false)
+                )
+            }
+            _ => {
+                Lexeme::new(
+                    Token::Error(format!("Unexpected character '{}'", c)),
+                    Span::new(start, start + 1, false)
+                )
+            }
+        }
+    }
+
+    fn reject_character(c : char) -> Result<(), String> {
+        let c = c as u32;
+        match c {
+            0x00..=0x1f | 0x7f | 0x80..= 0x9f => Err(String::from("Invalid Control Characters")),
+            _ => Ok(())
         }
     }
 
@@ -526,17 +561,23 @@ impl<'input> Lexer<'input> {
         }
     }
 
-    fn line_comment(&mut self, start: usize) -> (usize, String) {
+    fn line_comment(&mut self, start: usize) -> Result<(usize, String), (usize, String)> {
         let mut end = 0;
         while let Some((pos, c)) = self.peek() {
             end = *pos;
+            match Self::reject_character(*c) {
+                Err(msg) => {
+                    return Err((end, msg))
+                }
+                _ => {}
+            }
             if *c != '\r' || *c != '\n' {
                 self.next();
                 break;
             }
         }
         let line_comment = self.input[start..end].to_string();
-        (end, line_comment)
+        Ok((end, line_comment))
     }
 
     fn block_comment(&mut self, start: usize) -> Result<(usize, String), (usize, String)> {
@@ -544,6 +585,12 @@ impl<'input> Lexer<'input> {
         let mut nesting = 0;
         while let Some((pos, c)) = self.peek() {
             end = *pos;
+            match Self::reject_character(*c) {
+                Err(msg) => {
+                    return Err((end, msg))
+                }
+                _ => {}
+            }
             match c {
                 '*' => {
                     self.next();
@@ -650,6 +697,12 @@ impl<'input> Lexer<'input> {
         while let Some((pos, c)) = self.peek() {
             let c = *c;
             end = *pos;
+            match Self::reject_character(c) {
+                Err(msg) => {
+                    return Err((end, msg))
+                }
+                _ => {}
+            }
             match c {
                 '"' => {
                     self.next();
@@ -695,6 +748,12 @@ impl<'input> Lexer<'input> {
         while let Some((pos, c)) = self.peek() {
             let c = *c;
             end = *pos;
+            match Self::reject_character(c) {
+                Err(msg) => {
+                    return Err((end, msg))
+                }
+                _ => {}
+            }
             match c {
                 '\'' => {
                     self.next();
