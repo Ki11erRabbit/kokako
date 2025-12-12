@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["kokako","kokako-ast","kokako-parser"]
+members = ["kokako-ast","kokako-parser"]
 
 [workspace.dependencies]
 kokako-ast = { path = "./kokako-ast" }

@@ -1,16 +1,27 @@
-pub mod span;
+use std::path::{PathBuf};
 
-pub fn add(left: u64, right: u64) -> u64 {
-    left + right
+pub mod span;
+pub mod outer;
+pub mod name;
+
+pub struct Source {
+    pub path: PathBuf,
+    pub content: String,
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn it_works() {
-        let result = add(2, 2);
-        assert_eq!(result, 4);
+impl Source {
+    pub fn new(path: PathBuf, content: String) -> Self {
+        Self { path, content }
     }
+}
+
+impl PartialEq for Source {
+    fn eq(&self, other: &Self) -> bool {
+        self.path == other.path
+    }
+}
+
+pub enum Visibility {
+    Public,
+    Private,
 }

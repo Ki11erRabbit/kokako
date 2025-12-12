@@ -1,8 +1,9 @@
 use std::iter::Peekable;
 use std::str::CharIndices;
 use winnow::stream::AsChar;
+use kokako_ast::name::Name;
 use kokako_ast::span::Span;
-use crate::lexer::lexeme::{IntegerKind, Lexeme, Name, Token};
+use crate::lexer::lexeme::{IntegerKind, Lexeme, Token};
 
 pub mod lexeme;
 
